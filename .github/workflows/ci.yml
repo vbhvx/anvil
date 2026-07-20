@@ -1,0 +1,35 @@
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: anvil, POSTGRES_PASSWORD: anvil, POSTGRES_DB: anvil_test }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U anvil" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://anvil:anvil@localhost:5432/anvil_test
+      DATABASE_URL: postgresql://anvil:anvil@localhost:5432/anvil_test
+      SESSION_PEPPER: ci-pepper-0123456789abcdef0123456789abcdef
+      ENCRYPTION_KEY: ci-encryption-key-0123456789abcdef0123
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+      # Browser flow against the production build; it uses its own scratch database (created by the test server).
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+        env:
+          E2E_DATABASE_URL: postgresql://anvil:anvil@localhost:5432/anvil_e2e
